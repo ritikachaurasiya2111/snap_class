@@ -1,4 +1,233 @@
+
+
+
 import streamlit as st
+import time
+
+from ui.base_layout import style_background_dashboard, style_base_layout
+from src.screens.components.header import header_dashboard
+from src.screens.components.footer import footer_dashboard
+from src.screens.components.subject_card import subject_card
+from src.screens.database.db import check_teacher_exists, create_teacher, teacher_login, get_teacher_subjects
+from src.screens.components.dialog_create_subject import create_subject_dialog
+from src.screens.components.dialog_share_subject import share_subject_dialog
+
+def register_teacher(username, name, password, confirm):
+    if not username or not name or not password or not confirm:
+        return False, "All fields are required!"
+    if check_teacher_exists(username):
+        return False, "Username already taken"
+    if password != confirm:
+        return False, "Passwords don't match"
+    try:
+        create_teacher(username, password, name)
+        return True, "Successfully Created! Please login now"
+    except Exception as e:
+        return False, f"Unexpected error: {e}"
+
+
+def login_teacher(username, password):
+    if not username or not password:
+        return False
+    teacher = teacher_login(username, password)
+    if teacher:
+        st.session_state.user_role = "teacher"
+        st.session_state.teacher_data = teacher
+        st.session_state.is_logged_in = True
+        return True
+    return False
+
+
+def teacher_dashboard():
+    teacher_data = st.session_state.teacher_data
+    c1, c2 = st.columns(2, vertical_alignment="center", gap="xxlarge")
+    with c1:
+        header_dashboard()
+    with c2:
+        st.subheader(f"Welcome, {teacher_data['name']}")
+        if st.button("Logout", type="secondary", key="loginbackbtn"):
+            st.session_state['is_logged_in'] = False
+            del st.session_state.teacher_data
+            st.rerun()
+
+    st.space()
+
+    if "current_teacher_tab" not in st.session_state:
+        st.session_state.current_teacher_tab = 'take_attendance'
+
+    tab1, tab2, tab3 = st.columns(3)
+
+    with tab1:
+
+
+        type1 = "primary" if st.session_state.current_teacher_tab == 'take_attendance' else "tertiary"
+        if st.button('Take Attenndance', type=type1, width='stretch', icon=':material/ar_on_you:'):
+            st.session_state.current_teacher_tab = 'take_attendance'
+            st.rerun()
+
+    with tab2:
+        type2 = "primary" if st.session_state.current_teacher_tab == 'manage_subjects' else "tertiary"
+        if st.button('Manage Subjects', type=type2,  width='stretch', icon=':material/book_ribbon:'):
+            st.session_state.current_teacher_tab = 'manage_subjects'
+            st.rerun()
+
+    with tab3:
+        type3 = "primary" if st.session_state.current_teacher_tab == 'attendance_records' else "tertiary"
+        if st.button('Attendance_Records', type=type3, width='stretch', icon=':material/cards_stack:'):
+            st.session_state.current_teacher_tab = 'attendance_records'
+            st.rerun()
+
+    st.divider()        
+
+    if st.session_state.current_teacher_tab == 'take_attendance': 
+        teacher_tab_take_attendance() 
+    if st.session_state.current_teacher_tab == 'manage_subjects': 
+        teacher_tab_manage_subjects()  
+    if st.session_state.current_teacher_tab == 'attendance_records': 
+        teacher_tab_attendance_records()        
+
+
+    footer_dashboard() 
+
+def teacher_tab_take_attendance(): 
+    st.header('Take AI Attendance') 
+
+
+def teacher_tab_manage_subjects(): 
+    teacher_id = st.session_state.teacher_data['teacher_id']
+    col1, col2 = st.columns(2)
+    with col1:
+        st.header('Manage Subjects', width='stretch')
+    with col2:
+        if st.button('Create New Subject', width='content'):
+            create_subject_dialog(teacher_id)   
+
+# list all subjects
+   
+    subjects = get_teacher_subjects(teacher_id)
+    if subjects:
+        for sub in subjects:
+            stats = [
+               ("🧑‍🎓", "Students", sub['total_students']),
+               ("📅", "Classes", sub['total_classes'])
+            ]
+        def share_btn():
+            if st.button(f"Share Code: {sub['name']}", key=f"share_{sub['subject_code']}", icon=":material/share:"): 
+                share_subject_dialog(sub['name'], sub['subject_code'])
+
+            st.space()
+
+        subject_card(
+            name = sub['name'],
+            code = sub['subject_code'],
+            section = sub['section'],
+            stats = stats,
+            footer_callback= share_btn
+        )
+    else:
+        st.info("NO SUBJECT FOUND. CREATE ONE ABOVE")
+
+
+
+def teacher_tab_attendance_records(): 
+    st.header('Attendance Records')              
+   
+
+
+def teacher_screen_login():
+    c1, c2 = st.columns(2, vertical_alignment="center", gap="xxlarge")
+    with c1:
+        header_dashboard()
+    with c2:
+        if st.button("Go back to Home", type="secondary", key="loginbackbtn"):
+            st.session_state["login_type"] = None
+            st.rerun()
+
+    st.header("Login using password", text_alignment="center")
+    st.space()
+
+    with st.form("login_form"):
+        username = st.text_input("Enter username", placeholder="ananyaroy")
+        password = st.text_input("Enter password", type="password", placeholder="Enter password")
+        col1, col2 = st.columns(2)
+        with col1:
+            submitted = st.form_submit_button("Login", use_container_width=True)
+        with col2:
+            go_register = st.form_submit_button("Register Instead", use_container_width=True)
+
+    if submitted:
+        if login_teacher(username, password):
+            st.toast("Welcome back", icon="👋")
+            time.sleep(1)
+            st.rerun()
+        else:
+            st.error("Invalid username and password combo")
+
+    if go_register:
+        st.session_state.teacher_login_type = "register"
+        st.rerun()
+
+    footer_dashboard()
+
+
+def teacher_screen_register():
+    c1, c2 = st.columns(2, vertical_alignment="center", gap="xxlarge")
+    with c1:
+        header_dashboard()
+    with c2:
+        if st.button("Go back to Home", type="secondary", key="registerbackbtn"):
+            st.session_state["login_type"] = None
+            st.rerun()
+
+    st.header("Register Your teacher profile")
+    st.space()
+
+    with st.form("register_form"):
+        username = st.text_input("Enter username", placeholder="ananyaroy")
+        name = st.text_input("Enter name", placeholder="Ananya Roy")
+        password = st.text_input("Enter password", type="password", placeholder="Enter password")
+        confirm = st.text_input("Confirm password", type="password", placeholder="Confirm password")
+        col1, col2 = st.columns(2)
+        with col1:
+            submitted = st.form_submit_button("Register now", use_container_width=True)
+        with col2:
+            go_login = st.form_submit_button("Login Instead", use_container_width=True)
+
+    if submitted:
+        success, message = register_teacher(username, name, password, confirm)
+        if success:
+            st.success(message)
+            time.sleep(2)
+            st.session_state.teacher_login_type = "login"
+            st.rerun()
+        else:
+            st.error(message)
+
+    if go_login:
+        st.session_state.teacher_login_type = "login"
+        st.rerun()
+
+    footer_dashboard()
+
 
 def teacher_screen():
-    st.header('Teacher Screen')
+    style_background_dashboard()
+    style_base_layout()
+
+    if "teacher_data" in st.session_state:
+        teacher_dashboard()
+        return
+
+    if "teacher_login_type" not in st.session_state:
+        st.session_state.teacher_login_type = "login"
+
+    if st.session_state.teacher_login_type == "register":
+        teacher_screen_register()
+    else:
+        teacher_screen_login()
+
+
+
+
+
+

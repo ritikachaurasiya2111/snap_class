@@ -21,6 +21,7 @@ def home_screen():
             st.session_state['login_type'] = 'student'
             st.rerun()
         
+        
     with col2:
         
         st.header("I'm Teacher")
